@@ -1,0 +1,119 @@
+<!DOCTYPE html> 
+<html lang="en">
+    <head>
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+        <style>
+            body {
+    background-color: #cc975b;
+    font-family: Arial, sans-serif;
+    text-align: center;
+}
+h1 {
+    color: #55351f;
+    font-size: 36px;
+}
+#shotNum {
+    font-size: 64px;
+    font-weight: bold;
+    color: #8b4513;
+}
+#dashboard {
+    background-color: white;
+    max-width: 500px;
+    margin: 40px auto;
+    padding: 30px;
+    border-radius: 15px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 20px;
+}
+        </style>
+    </head>
+<body>
+        <h1>
+            Kotas Koffee Kounter
+        </h1>
+        <p>
+            Tracks how many espresso shots you pulled
+        </p>
+        <div id="dashboard">
+  <h2>
+            Shot Counter
+        </h2>
+        <p id="shotNum">
+            0
+        </p>
+        <h3>
+            Last Shot: 
+        </h3>
+        <p id="lastShot">Not yet recorded</p>
+</div>    
+        <button id="addShot"> 
+            Add Shot
+        </button>
+    <script>
+       const db = window.supabase.createClient(
+    "https://pcjupkunmarjryqmynoq.supabase.co",
+    "sb_publishable_PWAFP2AuJY8WLHtjZui4lg_Pmb22vA6"
+    
+);
+async function getShotCount() {
+    const { data, error } = await db
+        .from("shot_counter")
+       .select("total_shots, last_shot");
+
+    if (error) {
+        console.log(error);
+        return;
+    }
+    if (data.length > 0) {
+    updateShotCount(data[0].total_shots);
+}
+if (data[0].last_shot) {
+    lastShot.textContent = new Date(data[0].last_shot).toLocaleString();
+} else {
+    lastShot.textContent = "Not yet recorded";
+}
+
+    console.log(data);
+}
+db
+    .channel("shot-counter")
+    .on(
+        "postgres_changes",
+        {
+            event: "UPDATE",
+            schema: "public",
+            table: "shot_counter"
+        },
+        (payload) => {
+            updateShotCount(payload.new.total_shots);
+            if (payload.new.last_shot) {
+    lastShot.textContent = new Date(payload.new.last_shot).toLocaleString();
+} else {
+    lastShot.textContent = "Not yet recorded";
+}
+        }
+    )
+    .subscribe();
+getShotCount();
+      
+        function updateShotCount(count) {
+    shotNum.textContent = count;
+}
+const lastShot = document.getElementById("lastShot");
+        const shotNum = document.getElementById("shotNum");
+        const addShot = document.getElementById("addShot");
+        
+       
+    </script>
+    </body>
+
+</html>
