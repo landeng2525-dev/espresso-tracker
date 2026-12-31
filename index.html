@@ -3,6 +3,7 @@
     <head>
         <!-- Deployment update -->
         <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     
         <style>
             body {
@@ -13,6 +14,13 @@ background-position: center;
     font-family: Arial, sans-serif;
     text-align: center;
 }
+#weeklyAverage,
+#monthlyAverage,
+#yearlyAverage {
+    font-size: 28px;
+    font-weight: bold;
+    color: #8b4513;
+}
 h1 {
     color: #080808;
     font-size: 50px;
@@ -22,8 +30,31 @@ h1 {
     font-weight: bold;
     color: #8b4513;
 }
+h2 {
+    color: #55351f;
+    font-size: 30px;
+}
+h3 {
+    color: #55351f;
+    font-size: 30px;
+
+}
+#lastShot {
+    font-size: 22px;
+    color: #55351f;
+    font-weight: bold;
+}
+h3 {
+    color: #55351f;
+    font-size: 22px;
+}
+
+p {
+    color: #55351f;
+}
 #dashboard {
-    background-color: white;
+    background-color: rgba(255, 255, 255, 1);
+    border: 6px solid #8f532a;
     max-width: 500px;
     margin: 40px auto;
     padding: 30px;
@@ -45,8 +76,12 @@ body {
             Kotas Koffee Kounter
         </h1>
         <p>
-            Tracks how many espresso shots you pulled
+            
         </p>
+        <nav>
+    
+   
+</nav>
         <div id="dashboard">
   <h2>
             Shot Counter
@@ -58,9 +93,245 @@ body {
             Last Shot: 
         </h3>
         <p id="lastShot">Not yet recorded</p>
+        <hr>
+<h3> Coffee Statistics </h3>
+<section id="bestDay">
+    <h3>Best Day</h3>
+    <p id="bestDayCount">0 shots</p>
+    <p id="bestDayDate">No shots recorded yet</p>
+</section>
+<section id="coffeeStreak">
+    <h3>Coffee Streak</h3>
+    <p>Current Streak</p>
+    <p id="currentStreak">0 days</p>
+    <p>Longest Streak</p>
+    <p id="longestStreak">0 days</p>
+</section>
+<section id="monthlyComparison">
+    <h3>Monthly Comparison</h3>
+    <p>This Month</p>
+    <p id="thisMonthTotal">0</p>
+    <p>Last Month</p>
+    <p id="lastMonthTotal">0</p>
+    <p id="monthlyChange">0%</p>
+</section>
+<p>Average shots per day this week:</p>
+<p id="weeklyAverage">0</p>
+<p>Average shots per day this month:</p>
+<p id="monthlyAverage">0</p>
+<p>Average shots per day this year:</p>
+<p id="yearlyAverage">0</p>
+<h3> Coffee by Month </h3>
+<canvas id="monthlyChart"></canvas>
 </div>    
         
     <script>
+        async function testHistory() {
+    const { data, error } = await db
+        .from("shot_history")
+        .select("*");
+
+    console.log(data);
+    console.log(error);
+}
+async function getStatistics() {
+    const { data, error } = await db
+        .from("shot_history")
+        .select("shot_at");
+
+    if (error) {
+        console.log(error);
+        return;
+    }
+
+    const now = new Date();
+    const dailyCounts = {};
+
+data.forEach(shot => {
+    const date = new Date(shot.shot_at).toLocaleDateString();
+    dailyCounts[date] = (dailyCounts[date] || 0) + 1;
+});
+const bestDay = Object.entries(dailyCounts)
+    .sort((a, b) => b[1] - a[1])[0];
+
+if (bestDay) {
+    bestDayCount.textContent = bestDay[1] + " shots";
+    bestDayDate.textContent = bestDay[0];
+} else {
+    bestDayCount.textContent = "0 shots";
+    bestDayDate.textContent = "No shots recorded yet";
+}
+const dates = Object.keys(dailyCounts).sort((a, b) =>
+    new Date(a) - new Date(b)
+);
+
+let longest = 0;
+let streak = 0;
+let previousDate = null;
+dates.forEach(date => {
+    const currentDate = new Date(date);
+
+    if (previousDate) {
+        const difference = Math.round(
+            (currentDate - previousDate) / (1000 * 60 * 60 * 24)
+        );
+
+        if (difference === 1) {
+            streak++;
+        } else {
+            streak = 1;
+        }
+    } else {
+        streak = 1;
+    }
+
+    longest = Math.max(longest, streak);
+    previousDate = currentDate;
+});
+const today = new Date();
+today.setHours(0, 0, 0, 0);
+
+const yesterday = new Date(today);
+yesterday.setDate(yesterday.getDate() - 1);
+
+const lastShotDate = dates.length
+    ? new Date(dates[dates.length - 1])
+    : null;
+
+let current = 0;
+
+if (lastShotDate && lastShotDate >= yesterday) {
+    current = streak;
+}
+
+currentStreak.textContent = current + " days";
+longestStreak.textContent = longest + " days";
+const startOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+
+const thisMonthCount = data.filter(shot =>
+    new Date(shot.shot_at) >= startOfThisMonth
+).length;
+
+const lastMonthCount = data.filter(shot => {
+    const date = new Date(shot.shot_at);
+    return date >= startOfLastMonth && date < startOfThisMonth;
+}).length;
+
+thisMonthTotal.textContent = thisMonthCount;
+lastMonthTotal.textContent = lastMonthCount;
+if (lastMonthCount === 0) {
+    monthlyChange.textContent = thisMonthCount === 0
+        ? "0% change"
+        : "New activity!";
+} else {
+    const percentageChange =
+        ((thisMonthCount - lastMonthCount) / lastMonthCount) * 100;
+
+    const direction = percentageChange > 0 ? "↑" : percentageChange < 0 ? "↓" : "";
+
+    monthlyChange.textContent =
+        direction + Math.abs(percentageChange).toFixed(1) + "%";
+}
+
+const startOfWeek = new Date(now);
+startOfWeek.setDate(now.getDate() - now.getDay());
+startOfWeek.setHours(0, 0, 0, 0);
+
+const weeklyShots = data.filter(shot => {
+    return new Date(shot.shot_at) >= startOfWeek;
+});
+
+console.log(weeklyShots);
+const daysThisWeek = now.getDay() + 1;
+
+const weeklyAvg = weeklyShots.length / daysThisWeek;
+
+weeklyAverage.textContent = weeklyAvg.toFixed(2);
+const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+const monthlyShots = data.filter(shot => {
+    return new Date(shot.shot_at) >= startOfMonth;
+});
+
+const monthlyAvg = monthlyShots.length / now.getDate();
+
+monthlyAverage.textContent = monthlyAvg.toFixed(2);
+const startOfYear = new Date(now.getFullYear(), 0, 1);
+
+const yearlyShots = data.filter(shot => {
+    return new Date(shot.shot_at) >= startOfYear;
+});
+
+const daysThisYear = Math.floor(
+    (now - startOfYear) / (1000 * 60 * 60 * 24)
+) + 1;
+
+const yearlyAvg = yearlyShots.length / daysThisYear;
+
+yearlyAverage.textContent = yearlyAvg.toFixed(2);
+// Count shots for each month
+const monthlyCounts = Array(12).fill(0);
+
+data.forEach(shot => {
+    const shotDate = new Date(shot.shot_at);
+
+    if (shotDate.getFullYear() === now.getFullYear()) {
+        monthlyCounts[shotDate.getMonth()]++;
+    }
+});
+
+// Create the chart
+const ctx = document.getElementById("monthlyChart");
+
+if (monthlyChart) {
+    monthlyChart.destroy();
+}
+
+monthlyChart = new Chart(ctx, {
+    type: "bar",
+    data: {
+        labels: [
+            "January", "February", "March",
+            "April", "May", "June",
+            "July", "August", "September",
+            "October", "November", "December"
+        ],
+        datasets: [{
+            label: "Coffee Shots",
+            data: monthlyCounts,
+            backgroundColor: "#8b4513",
+            borderColor: "#55351f",
+            borderWidth: 2
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        scales: {
+            x: {
+                ticks: {
+                    color: "#55351f"
+                }
+            },
+            y: {
+                beginAtZero: true,
+                ticks: {
+                    color: "#55351f",
+                    precision: 0
+                }
+            }
+        },
+        plugins: {
+            legend: {
+                labels: {
+                    color: "#55351f"
+                }
+            }
+        }
+    }
+});
+}
        const db = window.supabase.createClient(
     "https://pcjupkunmarjryqmynoq.supabase.co",
     "sb_publishable_PWAFP2AuJY8WLHtjZui4lg_Pmb22vA6"
@@ -79,7 +350,12 @@ async function getShotCount() {
     updateShotCount(data[0].total_shots);
 }
 if (data[0].last_shot) {
-    lastShot.textContent = new Date(data[0].last_shot).toLocaleString();
+    lastShot.textContent = new Date(data[0].last_shot).toLocaleString("en-US", {
+    month: "long",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit"
+});
 } else {
     lastShot.textContent = "Not yet recorded";
 }
@@ -98,7 +374,12 @@ db
         (payload) => {
             updateShotCount(payload.new.total_shots);
             if (payload.new.last_shot) {
-    lastShot.textContent = new Date(payload.new.last_shot).toLocaleString();
+    lastShot.textContent = new Date(payload.new.last_shot).toLocaleString("en-US", {
+    month: "long",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit"
+});
 } else {
     lastShot.textContent = "Not yet recorded";
 }
@@ -106,13 +387,27 @@ db
     )
     .subscribe();
 getShotCount();
-      
+testHistory();
+      getStatistics();
         function updateShotCount(count) {
     shotNum.textContent = count;
 }
+let monthlyChart;
 const lastShot = document.getElementById("lastShot");
         const shotNum = document.getElementById("shotNum");
         const addShot = document.getElementById("addShot");
+        const weeklyAverage = document.getElementById("weeklyAverage");
+const monthlyAverage = document.getElementById("monthlyAverage");
+const yearlyAverage = document.getElementById("yearlyAverage");
+const bestDayCount = document.getElementById("bestDayCount");
+const bestDayDate = document.getElementById("bestDayDate");
+
+const currentStreak = document.getElementById("currentStreak");
+const longestStreak = document.getElementById("longestStreak");
+
+const thisMonthTotal = document.getElementById("thisMonthTotal");
+const lastMonthTotal = document.getElementById("lastMonthTotal");
+const monthlyChange = document.getElementById("monthlyChange");
         
        
     </script>
